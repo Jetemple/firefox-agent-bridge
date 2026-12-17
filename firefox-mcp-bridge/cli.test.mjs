@@ -820,6 +820,19 @@ test("plain ff open warns when an old extension put the tab in the user's window
   assert.equal(front.err.join(""), "", "--foreground with focus allowed is meant to land in front");
 });
 
+test("plain ff open --no-front warns when an old extension will still front the tab", async () => {
+  const old = await stubOwnerContext({
+    results: { open_tab: { tabId: 55, windowId: 9, url: "https://x.com", agentWindow: true } },
+  });
+  assert.equal(await runCli(["open", "x.com", "--no-front"], old.overrides), 0);
+  assert.match(old.err.join(""), /older than 0\.2\.9.*--no-front/);
+  const newer = await stubOwnerContext({
+    results: { open_tab: { tabId: 55, windowId: 9, url: "https://x.com", agentWindow: true, noFront: true } },
+  });
+  assert.equal(await runCli(["open", "x.com", "--no-front"], newer.overrides), 0);
+  assert.equal(newer.err.join(""), "");
+});
+
 test("ff nav puts the extension's agent-window warning on stderr", async () => {
   const c = await stubOwnerContext({
     results: { navigate: { tabId: 55, url: "https://x.com", warning: "The agent window is minimized" } },

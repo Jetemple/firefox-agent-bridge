@@ -695,6 +695,21 @@ test("open_tab agentWindow recreates the window after the user closes it", async
   assert.equal(FF.agentWindowId, 103);
 });
 
+test("open_tab noFront marks the tab quiet and reports it", async () => {
+  const created = [];
+  let nextId = 55;
+  const { FF } = loadWithTools({
+    tabs: { create: async (opts) => (created.push(opts), { id: nextId++, windowId: opts.windowId }) },
+  });
+  const res = await FF.tools.open_tab({ url: "x.com", noFront: true });
+  assert.equal(res.noFront, true);
+  assert.equal(FF.noFrontTabs.has(55), true);
+  // Without the flag it is an ordinary agent tab.
+  const plain = await FF.tools.open_tab({ url: "youtube.com" });
+  assert.equal(plain.noFront, undefined);
+  assert.equal(FF.noFrontTabs.has(56), false);
+});
+
 test("open_tab agentWindow finds its window again after an extension reload, instead of making a new one", async () => {
   // Firefox keeps session values on a window across extension reloads; the
   // extension's in-memory id does not survive. A new window steals focus on macOS.
@@ -844,6 +859,15 @@ test("a tab in the agent window that the agent window didn't place (e.g. a navig
 test("an agent-window tab is not fronted while a tab the agent doesn't own is in front of that window", async () => {
   // The user is working in (or has taken over) the agent window.
   const { updates, call } = frontingHarness({ frontTabId: 99, agentTabs: [5] });
+  assert.deepEqual((await call("1", 5)).result, { text: "ok" });
+  assert.deepEqual(updates, []);
+});
+
+test("a noFront tab is never fronted, even when another agent tab is in front", async () => {
+  // A poller/watcher (e.g. the Tradenometry feed) shares the agent window
+  // without pulling the front tab away from another agent or the user.
+  const { FF, updates, call } = frontingHarness({ frontTabId: 6, agentTabs: [5, 6] });
+  FF.noFrontTabs.add(5);
   assert.deepEqual((await call("1", 5)).result, { text: "ok" });
   assert.deepEqual(updates, []);
 });

@@ -482,6 +482,9 @@ export async function runCli(argv, overrides = {}) {
       } else if (!parsed.flags.foreground && !opened?.agentWindow) {
         deps.stderr("warning: the Firefox extension is older than 0.2.8, so the tab opened in your window, not the agent window: update the extension\n");
       }
+      if (parsed.flags.noFront && !opened?.noFront) {
+        deps.stderr("warning: the Firefox extension is older than 0.2.9, so --no-front is ignored and this tab will be fronted: update the extension\n");
+      }
     }
     // What the extension said about focus or the agent window, for every
     // command that can open or front a tab.

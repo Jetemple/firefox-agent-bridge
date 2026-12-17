@@ -7,7 +7,7 @@ import { SESSION_NAME_RE, SESSION_NAME_HINT } from "./sessions.mjs";
 const GLOBAL_BOOL = new Set(["json", "no-autostart", "replace", "here", "settle"]);
 const GLOBAL_VALUE = new Set(["session", "profile", "timeout", "wait-for", "wait-timeout"]);
 const BOOL_FLAGS = new Set([
-  ...GLOBAL_BOOL, "hard", "jpeg", "clear", "focused", "by-text", "mine", "all-agents", "dry-run", "ctrl", "alt", "shift", "meta", "foreground", "collapse", "expand", "no-focus", "agent-window",
+  ...GLOBAL_BOOL, "hard", "jpeg", "clear", "focused", "by-text", "mine", "all-agents", "dry-run", "ctrl", "alt", "shift", "meta", "foreground", "collapse", "expand", "no-focus", "no-front", "agent-window",
 ]);
 
 function tokenize(argv) {
@@ -186,12 +186,16 @@ const BUILDERS = {
     return [{ tool: "get_tables", args }];
   },
   open: (pos, flags) => {
-    if (!pos[0]) throw new UsageError("usage: ff open <url> [--as NAME] [--container C] [--group G [--color C]] [--profile P] [--foreground]");
+    if (!pos[0]) throw new UsageError("usage: ff open <url> [--as NAME] [--container C] [--group G [--color C]] [--profile P] [--foreground] [--no-front]");
     if (flags.foreground && flags["agent-window"]) {
       throw new UsageError("--agent-window (now the default) keeps your focus; drop --foreground");
     }
+    if (flags.foreground && flags["no-front"]) {
+      throw new UsageError("--no-front keeps the tab in the background; drop --foreground");
+    }
     const args = { url: pos[0], active: !!flags.foreground };
     if (flags["agent-window"]) args.agentWindow = true;
+    if (flags["no-front"]) args.noFront = true;
     // --as names a session; hand it to the extension as the tab-title marker
     // label so the strip shows "🤖 <name> · …". Omitted → emoji-only stamp.
     if (flags.as != null) args.label = flags.as;
@@ -370,6 +374,7 @@ export function parseCli(argv) {
         as: flags.as,
         agentWindow: !!flags["agent-window"],
         foreground: !!flags.foreground,
+        noFront: !!flags["no-front"],
       };
     }
 
@@ -510,7 +515,7 @@ Bridge:  ff status | start [--replace] | stop | ping
 Tabs:    ff tabs                        ff tab close|activate [--tab N] [--no-focus]
          ff -s NAME tab close --mine | ff tab close --all-agents [--dry-run]  yours | every agent's
          ff nav <url> [--tab N]         ff reload [--hard] | back | forward
-         ff open <url> [--as NAME] [--container C] [--foreground]
+         ff open <url> [--as NAME] [--container C] [--foreground] [--no-front]
          ff containers                  list containers (by name or id for --container)
          ff open <url> --group G [--color C]  open straight into a tab group
          ff groups                      ff group <name> [TAB_ID...] [--color C] [--collapse|--expand]
@@ -533,9 +538,9 @@ unique to you), then \`ff -s NAME\` on every command, and \`ff -s NAME tab close
 when done. Without -s, commands run in the shared agent tab (🤖) \`ff nav\` opens and
 reuses, and fail until it exists. --here (the tab the user is viewing) is only on request.
 Agent tabs open in the agent window, a separate Firefox window behind the user's apps; every
-command fronts its tab there first (never a tab the user put there). Don't minimize it: reads
-fail (WINDOW_MINIMIZED). --foreground and \`ff tab activate\` take the user's focus only if
-they turned that on in the extension panel; otherwise nothing comes to the front.
+command fronts its tab there first (never a tab the user put there), unless opened --no-front to
+stay a watcher in the background. Don't minimize it: reads fail (WINDOW_MINIMIZED). --foreground
+and \`ff tab activate\` take focus only if they turned it on in the extension panel.
 <query> matches visible text/aria-label/placeholder (find_element), in iframes and
 shadow roots too; add --css to scope. A click whose target is covered fails without
 clicking; --at X,Y clicks whatever is at that point. "tabHidden" in a result means
