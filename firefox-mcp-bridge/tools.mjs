@@ -111,6 +111,10 @@ export const TOOLS = [
         .optional(),
       group: groupName.describe("Optional: tab group to put the new tab in, joined by title (case-insensitive) or created.").optional(),
       groupColor: groupColor.describe("Optional: color for the group (applies to an existing group too).").optional(),
+      noFront: z
+        .boolean()
+        .describe("Never front this tab automatically: commands run against it in the background of the agent window (for long-running pollers/watchers). Default: false.")
+        .optional(),
       agentWindow: z
         .boolean()
         .describe("No longer needed: tabs open in the agent window by default. Kept for older callers; ignores active.")

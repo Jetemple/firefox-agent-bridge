@@ -34,6 +34,9 @@
     // marker.js loaded.
     FF.claimOpenedTab?.(tab.id);
     FF.markedTabs?.set(tab.id, args.label ?? null);
+    // A watcher tab: commands run against it where it sits, never switching
+    // the agent window's front tab away from whoever else is using it.
+    if (args.noFront === true) await FF.markNoFrontTab?.(tab.id);
     // Report the tab that will stay valid (a container extension may reopen it
     // under a new id) and the URL it actually landed on.
     const landed = FF.isRestricted(url) ? null : await FF.settleTab?.(tab.id);
@@ -48,6 +51,7 @@
       result.agentWindow = true;
       if (placed.warning) result.warning = placed.warning;
     }
+    if (args.noFront === true) result.noFront = true;
     if (grouping) {
       try {
         const grouped = await FF.groupTabs([await browser.tabs.get(result.tabId)], grouping);
@@ -96,6 +100,25 @@
     if (FF.agentWindowTabs.has(tabId)) return true;
     const tagged = await browser.sessions?.getTabValue?.(tabId, AGENT_TAB_KEY).catch(() => undefined);
     if (tagged) FF.agentWindowTabs.add(tabId);
+    return !!tagged;
+  };
+
+  // Tabs that are never fronted automatically (open_tab noFront). A long-running
+  // poller/watcher can keep working in a background tab of the agent window
+  // without pulling the window's front tab away from other agents or the user.
+  // Mirrored into a session tab value so it survives extension reloads.
+  const NO_FRONT_TAB_KEY = "ffNoFrontTab";
+  FF.noFrontTabs ??= new Set();
+
+  FF.markNoFrontTab = async function markNoFrontTab(tabId) {
+    FF.noFrontTabs.add(tabId);
+    await browser.sessions?.setTabValue?.(tabId, NO_FRONT_TAB_KEY, true).catch(() => {});
+  };
+
+  FF.isNoFrontTab = async function isNoFrontTab(tabId) {
+    if (FF.noFrontTabs.has(tabId)) return true;
+    const tagged = await browser.sessions?.getTabValue?.(tabId, NO_FRONT_TAB_KEY).catch(() => undefined);
+    if (tagged) FF.noFrontTabs.add(tabId);
     return !!tagged;
   };
 

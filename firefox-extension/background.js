@@ -205,6 +205,7 @@ function adoptReplacement(oldId, newId, old = {}, newWindowId = old.windowId) {
     FF.markAgentWindowTab?.(newId);
     if (newWindowId !== old.windowId) moveBack(newId, old.windowId);
   }
+  if (old.noFront) FF.markNoFrontTab?.(newId);
   FF.tabAliases.set(oldId, newId);
   if (FF.agentTabId === oldId) FF.agentTabId = newId;
   // A tab that closed before its copy opened is already unmarked: `old` kept its label.
@@ -229,7 +230,11 @@ function moveBack(tabId, windowId) {
 // The extension itself replaced `oldTab` with `newTab` and is about to close
 // the old one (navigate does, for a site assigned to another container).
 FF.swapTab = function swapTab(oldTab, newTab) {
-  const old = { windowId: oldTab.windowId, agentWindowTab: !!FF.agentWindowTabs?.has(oldTab.id) };
+  const old = {
+    windowId: oldTab.windowId,
+    agentWindowTab: !!FF.agentWindowTabs?.has(oldTab.id),
+    noFront: !!FF.noFrontTabs?.has(oldTab.id),
+  };
   adoptReplacement(oldTab.id, newTab.id, old, newTab.windowId);
   FF.expectedCloses.add(oldTab.id);
 };
@@ -278,9 +283,10 @@ FF.onTabRemoved = function onTabRemoved(tabId, removeInfo = {}) {
   recentlyCreated.delete(tabId);
   const expected = FF.expectedCloses.delete(tabId);
   const agentWindowTab = !!FF.agentWindowTabs?.delete(tabId);
+  const noFront = !!FF.noFrontTabs?.delete(tabId);
   if (!expected && !removeInfo.isWindowClosing && isAgentOwned(tabId)) {
     prune(recentlyCreated);
-    const old = { windowId: removeInfo.windowId, agentWindowTab };
+    const old = { windowId: removeInfo.windowId, agentWindowTab, noFront };
     const newId = pickReplacement(tabId, old, recentlyCreated);
     if (newId != null) return adoptReplacement(tabId, newId, old, recentlyCreated.get(newId).windowId);
     orphaned.set(tabId, { ...old, marked: FF.markedTabs.has(tabId), label: FF.markedTabs.get(tabId), at: FF.now() });
@@ -458,8 +464,14 @@ async function runTool(tool, args) {
     // Agents share the agent window, and only its front tab renders: front
     // this tab before acting on it. Activating a tab doesn't focus the window.
     // Only a tab the agent window placed, and only while another such tab is
-    // in front: if anything else is in front, the user may be looking.
-    if (tab.active === false && (await FF.isAgentWindowTab(tab.id)) && (await FF.agentOwnsFront(tab.windowId))) {
+    // in front: if anything else is in front, the user may be looking. A
+    // noFront tab (a poller/watcher) is never fronted: it works where it sits.
+    if (
+      tab.active === false &&
+      !(await FF.isNoFrontTab?.(tab.id)) &&
+      (await FF.isAgentWindowTab(tab.id)) &&
+      (await FF.agentOwnsFront(tab.windowId))
+    ) {
       // While a dialog is open over a window (Firefox's own startup messages
       // open one), Firefox ignores tab switches in it and reports no error:
       // only call the tab front if Firefox says so, and tell the agent why not.

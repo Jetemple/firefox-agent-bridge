@@ -320,6 +320,15 @@ test("open builds open_tab; --foreground activates; --as passes the label to the
   assert.deepEqual(bg.steps, [{ tool: "open_tab", args: { url: "https://x.com", active: false } }]);
 });
 
+test("open --no-front asks for a watcher tab that is never fronted; --foreground conflicts with it", () => {
+  const p = parseCli(["open", "https://x.com", "--as", "feed", "--no-front"]);
+  assert.deepEqual(p.steps, [
+    { tool: "open_tab", args: { url: "https://x.com", active: false, label: "feed", noFront: true } },
+  ]);
+  assert.equal(p.flags.noFront, true);
+  assert.match(parseCli(["open", "x.com", "--no-front", "--foreground"]).error, /drop --foreground/);
+});
+
 test("open --agent-window asks for the agent window; --foreground conflicts with it", () => {
   assert.deepEqual(parseCli(["open", "x.com", "--agent-window", "--as", "s"]).steps, [
     { tool: "open_tab", args: { url: "x.com", active: false, label: "s", agentWindow: true } },
