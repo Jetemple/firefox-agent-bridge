@@ -18,6 +18,10 @@ const EXPECTED = [
   "get_tab_groups",
   "group_tabs",
   "ungroup_tabs",
+  "get_bookmarks",
+  "create_bookmark",
+  "update_bookmark",
+  "remove_bookmark",
   // group A — tab tools
   "close_tab",
   "activate_tab",

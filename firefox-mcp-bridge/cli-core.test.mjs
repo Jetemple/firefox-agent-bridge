@@ -410,6 +410,7 @@ test("every WS tool is reachable through some CLI command", () => {
     ["drag", "--from", "1,2", "--to", "3,4"], ["select", "#s", "v"], ["check", "#c"],
     ["find", "q"], ["links"], ["tables"], ["open", "https://x.com"], ["containers"],
     ["groups"], ["group", "g"], ["ungroup"],
+    ["bookmarks"], ["bookmark", "add", "x.com"], ["bookmark", "edit", "b1", "--title", "t"], ["bookmark", "rm", "b1"],
   ];
   for (const argv of invocations) {
     const p = parseCli(argv);
@@ -427,7 +428,7 @@ test("usageText is one screen and mentions every command", () => {
   for (const cmd of ["tabs", "nav", "text", "screenshot", "click", "type", "key", "scroll", "drag",
                      "select", "check", "uncheck", "find", "links", "tables", "js", "tab", "reload",
                      "back", "forward", "status", "start", "stop", "ping",
-                     "open", "sessions", "session", "bind", "profiles", "containers", "--container"]) {
+                     "open", "sessions", "session", "bind", "profiles", "containers", "--container", "bookmarks", "bookmark"]) {
     assert.ok(u.includes(cmd), `usage missing: ${cmd}`);
   }
 });
@@ -492,4 +493,60 @@ test("a bad session name fails up front with the rule and an example (issue #6)"
     assert.match(r.error, /lowercase letters, digits and hyphens.*max 32.*e\.g\. hn-ui/, argv.join(" "));
   }
   assert.equal(parseCli(["open", "https://x.com", "--as", "hn-ui"]).ok, true);
+});
+
+// --- bookmarks ----------------------------------------------------------------
+
+test("ff bookmarks lists, searches and narrows to a folder", () => {
+  assert.deepEqual(parseCli(["bookmarks"]).steps, [{ tool: "get_bookmarks", args: {} }]);
+  assert.deepEqual(parseCli(["bookmarks", "rust", "book", "--folder", "Dev", "--max", "5"]).steps, [
+    { tool: "get_bookmarks", args: { query: "rust book", folder: "Dev", max: 5 } },
+  ]);
+  assert.match(parseCli(["bookmarks", "--folder"]).error, /missing value for --folder/);
+});
+
+test("ff bookmark add, mkdir, edit and rm build one call each", () => {
+  const step = (...argv) => parseCli(["bookmark", ...argv]).steps;
+  assert.deepEqual(step("add", "x.com", "--title", "X", "--folder", "Dev"), [
+    { tool: "create_bookmark", args: { url: "x.com", title: "X", folder: "Dev" } },
+  ]);
+  assert.deepEqual(step("mkdir", "Dev"), [{ tool: "create_bookmark", args: { title: "Dev" } }]);
+  assert.deepEqual(step("edit", "b1", "--url", "y.com", "--title", ""), [
+    { tool: "update_bookmark", args: { id: "b1", title: "", url: "y.com" } },
+  ]);
+  assert.deepEqual(step("edit", "b1", "--index", "0"), [{ tool: "update_bookmark", args: { id: "b1", index: 0 } }]);
+  assert.deepEqual(step("rm", "b1"), [{ tool: "remove_bookmark", args: { id: "b1" } }]);
+  assert.deepEqual(step("rm", "--recursive", "f1"), [{ tool: "remove_bookmark", args: { id: "f1", recursive: true } }]);
+});
+
+test("ff bookmark refuses incomplete commands and extra words", () => {
+  const error = (...argv) => parseCli(["bookmark", ...argv]).error;
+  assert.match(error(), /usage: ff bookmark/);
+  assert.match(error("edit", "b1"), /nothing to change/);
+  assert.match(error("edit", "b1", "--title"), /missing value for --title/);
+  assert.match(error("edit", "b1", "--index", "first"), /--index must be a number/);
+  assert.match(error("edit", "b1", "--index"), /--index must be a number/);
+  // An unquoted title, or a second id, must not be dropped silently.
+  assert.match(error("edit", "b1", "--title", "New", "name"), /usage: ff bookmark/);
+  assert.match(error("rm", "b1", "b2"), /usage: ff bookmark/);
+});
+
+test("bookmark output shows ids, paths and what changed", () => {
+  const one = (command, result) => formatResult(command, [{ result }]);
+  const dev = { id: "f1", type: "folder", title: "Dev", folder: "Bookmarks Menu", index: 0 };
+  const x = { id: "b1", type: "bookmark", title: "X", url: "https://x.com/", folder: "Bookmarks Menu/Dev", index: 3 };
+  assert.equal(
+    one("bookmarks", { bookmarks: [dev, x], total: 2 }),
+    "f1  [0] Bookmarks Menu/Dev/\nb1  [3] Bookmarks Menu/Dev/X — https://x.com/",
+  );
+  assert.equal(one("bookmarks", { bookmarks: [], total: 0 }), "no bookmarks found");
+  assert.equal(one("bookmark", { created: x }), "added b1  [3] Bookmarks Menu/Dev/X — https://x.com/");
+  assert.equal(
+    one("bookmark", { before: x, after: { ...x, title: "Y" } }),
+    "was b1  [3] Bookmarks Menu/Dev/X — https://x.com/\nnow b1  [3] Bookmarks Menu/Dev/Y — https://x.com/",
+  );
+  assert.equal(
+    one("bookmark", { removed: [dev, x] }),
+    "removed f1  [0] Bookmarks Menu/Dev/\nremoved b1  [3] Bookmarks Menu/Dev/X — https://x.com/",
+  );
 });
