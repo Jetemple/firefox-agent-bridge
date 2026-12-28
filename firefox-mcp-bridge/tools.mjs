@@ -25,6 +25,9 @@ const tabIds = z
 const groupName = z.string().trim().min(1).max(100);
 const groupColor = z.enum(["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]);
 
+const bookmarkId = z.string().min(1).describe("Bookmark or folder id, from get_bookmarks.");
+const bookmarkFolder = z.string().trim().min(1);
+
 // Coordinates are relative to `frameId`'s viewport. Pass find_element's frameId
 // and ref straight through to the pointer tools.
 const frameId = z
@@ -76,6 +79,46 @@ export const TOOLS = [
     name: "ungroup_tabs",
     description: "Take tabs out of their tab group. Omit tabId/tabIds for this session's tab (the one navigate opened).",
     inputSchema: { tabId, tabIds },
+  },
+  {
+    name: "get_bookmarks",
+    description:
+      "List or search the user's bookmarks and bookmark folders (id, type, title, url, folder path, parentId, index within the folder). total counts every match, including those past max.",
+    inputSchema: {
+      query: z.string().describe("Optional: words that must all appear in the title or URL, case-insensitive.").optional(),
+      folder: bookmarkFolder.describe("Optional: only what is inside this folder, by title, path or id.").optional(),
+      max: z.number().int().min(1).describe("Maximum number to return. Default: 200.").optional(),
+    },
+  },
+  {
+    name: "create_bookmark",
+    description: "Add a bookmark, or a bookmark folder when url is omitted. Only when the user asks.",
+    inputSchema: {
+      url: z.string().min(1).describe("URL to bookmark (with or without protocol). Omit to create a folder.").optional(),
+      title: z.string().describe("Title. Required for a folder; defaults to the URL for a bookmark.").optional(),
+      folder: bookmarkFolder.describe("Optional: folder to put it in, by title, path or id. Default: Other Bookmarks.").optional(),
+    },
+  },
+  {
+    name: "update_bookmark",
+    description:
+      "Change a bookmark's title or URL, move it to another folder, or reorder it within one; folders can be renamed and moved too. Returns it before and after. Only when the user asks.",
+    inputSchema: {
+      id: bookmarkId,
+      title: z.string().describe("Optional: new title.").optional(),
+      url: z.string().min(1).describe("Optional: new URL (bookmarks only).").optional(),
+      folder: bookmarkFolder.describe("Optional: folder to move it to, by title, path or id.").optional(),
+      index: z.number().int().min(0).describe("Optional: position it should end up at in its folder, 0 = first. Default when moving: last.").optional(),
+    },
+  },
+  {
+    name: "remove_bookmark",
+    description:
+      "Delete a bookmark or folder and return what was deleted. A folder with anything in it is refused unless recursive is true. Only when the user asks.",
+    inputSchema: {
+      id: bookmarkId,
+      recursive: z.boolean().describe("Delete a folder together with everything in it. Default: false.").optional(),
+    },
   },
   {
     name: "navigate",

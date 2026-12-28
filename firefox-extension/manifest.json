@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Agent Bridge for Firefox",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Lets AI agents drive your logged-in Firefox through a local bridge (ff CLI and MCP clients).",
   "browser_specific_settings": {
     "gecko": {
@@ -22,6 +22,7 @@
     "contextualIdentities",
     "tabGroups",
     "sessions",
+    "bookmarks",
     "<all_urls>"
   ],
   "content_security_policy": "script-src 'self'; object-src 'self';",
@@ -32,6 +33,7 @@
       "focus-gate.js",
       "tools/containers.js",
       "tools/tab-groups.js",
+      "tools/bookmarks.js",
       "tools/tabs-summary.js",
       "tools/navigate.js",
       "tools/open-tab.js",

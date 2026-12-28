@@ -428,6 +428,9 @@ export async function runCli(argv, overrides = {}) {
           if (/group/.test(step.tool) && /^UNKNOWN_TOOL:/.test(err?.message ?? "")) {
             throw new CliError("the Firefox extension predates tab group support: reload it (0.2.5+) and retry");
           }
+          if (/bookmark/.test(step.tool) && /^UNKNOWN_TOOL:/.test(err?.message ?? "")) {
+            throw new CliError("the Firefox extension predates bookmark support: update it (0.2.10+) and retry");
+          }
           throw err;
         }
         // A missed pointer action stops the composite here: the next step, or
@@ -472,6 +475,11 @@ export async function runCli(argv, overrides = {}) {
       } else if (read?.background && nearEmpty) {
         deps.stderr("warning: this background tab rendered almost no text; some sites only render a visible tab. Open it with `ff open <url> --as NAME` (agent tabs open in the agent window) and read it there.\n");
       }
+    }
+
+    if (parsed.command === "bookmarks") {
+      const { bookmarks = [], total = 0 } = results[0].result ?? {};
+      if (total > bookmarks.length) deps.stderr(`showing ${bookmarks.length} of ${total}: narrow it with words or --folder, or raise --max\n`);
     }
 
     // Where the tab really landed goes to stderr so stdout stays parseable.

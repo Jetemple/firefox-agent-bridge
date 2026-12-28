@@ -883,6 +883,22 @@ test("ff open --group on an extension without tab groups fails before opening an
   assert.match(c.err.join(""), /predates tab group support: reload it \(0\.2\.5\+\)/);
 });
 
+test("ff bookmarks says so when the list was cut short, keeping stdout clean", async () => {
+  const bookmark = { id: "b1", type: "bookmark", title: "X", url: "https://x.com/", folder: "Dev", index: 0 };
+  const c = await stubOwnerContext({ results: { get_bookmarks: { bookmarks: [bookmark], total: 7 } } });
+  assert.equal(await runCli(["bookmarks", "--max", "1"], c.overrides), 0);
+  assert.equal(c.out.join(""), "b1  [0] Dev/X — https://x.com/\n");
+  assert.match(c.err.join(""), /showing 1 of 7/);
+});
+
+test("ff bookmark on an extension without bookmark support says to update it", async () => {
+  const c = await stubOwnerContext({
+    results: { remove_bookmark: { error: { code: "UNKNOWN_TOOL", message: "Unknown tool: remove_bookmark" } } },
+  });
+  assert.equal(await runCli(["bookmark", "rm", "b1"], c.overrides), 1);
+  assert.match(c.err.join(""), /predates bookmark support: update it \(0\.2\.10\+\)/);
+});
+
 test("ff open --group --as names the group in the session line", async () => {
   const c = await stubOwnerContext({
     results: {

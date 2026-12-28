@@ -419,6 +419,10 @@ const NO_TAB = new Set([
   "get_tab_groups",
   "group_tabs",
   "ungroup_tabs",
+  "get_bookmarks",
+  "create_bookmark",
+  "update_bookmark",
+  "remove_bookmark",
 ]);
 // Tools that need the resolved tab (for windowId/activation) but are allowed on
 // restricted URLs (captureVisibleTab does not inject script).

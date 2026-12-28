@@ -7,7 +7,7 @@ import { SESSION_NAME_RE, SESSION_NAME_HINT } from "./sessions.mjs";
 const GLOBAL_BOOL = new Set(["json", "no-autostart", "replace", "here", "settle"]);
 const GLOBAL_VALUE = new Set(["session", "profile", "timeout", "wait-for", "wait-timeout"]);
 const BOOL_FLAGS = new Set([
-  ...GLOBAL_BOOL, "hard", "jpeg", "clear", "focused", "by-text", "mine", "all-agents", "dry-run", "ctrl", "alt", "shift", "meta", "foreground", "collapse", "expand", "no-focus", "no-front", "agent-window",
+  ...GLOBAL_BOOL, "hard", "jpeg", "clear", "focused", "by-text", "mine", "all-agents", "dry-run", "ctrl", "alt", "shift", "meta", "foreground", "collapse", "expand", "no-focus", "no-front", "agent-window", "recursive",
 ]);
 
 function tokenize(argv) {
@@ -232,6 +232,33 @@ const BUILDERS = {
   },
   ungroup: (pos, flags) => [{ tool: "ungroup_tabs", args: groupTargets({}, pos, flags) }],
   containers: () => [{ tool: "get_containers", args: {} }],
+  bookmarks: (pos, flags) => {
+    const args = bookmarkFields(flags, ["folder"]);
+    if (pos.length) args.query = pos.join(" ");
+    if (flags.max != null) args.max = num(flags.max, "--max");
+    return [{ tool: "get_bookmarks", args }];
+  },
+  bookmark: (pos, flags) => {
+    const [action, target] = pos;
+    if (pos.length === 2 && action === "add") {
+      return [{ tool: "create_bookmark", args: { url: target, ...bookmarkFields(flags, ["title", "folder"]) } }];
+    }
+    if (pos.length === 2 && action === "mkdir") {
+      return [{ tool: "create_bookmark", args: { title: target, ...bookmarkFields(flags, ["folder"]) } }];
+    }
+    if (pos.length === 2 && action === "edit") {
+      const changes = bookmarkFields(flags, ["title", "url", "folder"]);
+      if ("index" in flags) changes.index = num(flags.index, "--index");
+      if (!Object.keys(changes).length) throw new UsageError("nothing to change: pass --title, --url, --folder or --index");
+      return [{ tool: "update_bookmark", args: { id: target, ...changes } }];
+    }
+    if (pos.length === 2 && action === "rm") {
+      return [{ tool: "remove_bookmark", args: { id: target, ...(flags.recursive ? { recursive: true } : {}) } }];
+    }
+    throw new UsageError(
+      "usage: ff bookmark add <url> [--title T] [--folder F] | edit <id> [--title T] [--url U] [--folder F] [--index N] | rm <id> [--recursive] | mkdir <name> [--folder F]",
+    );
+  },
   sessions: () => [{ tool: "session_list", args: {} }],
   session: (pos) => {
     if (pos[0] === "rm" && pos[1]) return [{ tool: "session_remove", args: { name: pos[1] } }];
@@ -268,6 +295,18 @@ for (const [name, tool] of Object.entries(POINTER_TOOLS)) {
 function groupName(value) {
   if (typeof value !== "string" || !value.trim()) throw new UsageError("a tab group needs a name (see ff groups)");
   return value.trim();
+}
+
+// The named flags that were passed, as tool args. An empty --title is allowed
+// (it clears the title); a flag with its value missing is not.
+function bookmarkFields(flags, names) {
+  const args = {};
+  for (const name of names) {
+    if (!(name in flags)) continue;
+    if (typeof flags[name] !== "string") throw new UsageError(`missing value for --${name}`);
+    args[name] = flags[name];
+  }
+  return args;
 }
 
 // Tab ids listed after the command, or else the usual --tab/--here/session/agent tab.
@@ -430,6 +469,13 @@ export function formatTab(t) {
   return `${t.id}${t.active ? "*" : " "}  ${t.agent ? "🤖 " : ""}${owner}${group}${container}${t.title ?? ""} — ${t.url ?? ""}`;
 }
 
+// One `ff bookmarks` line: id, [index] in its folder, path and URL. Folders end
+// in "/".
+function formatBookmark(b) {
+  const path = b.folder ? `${b.folder}/${b.title}` : b.title;
+  return `${b.id}  [${b.index}] ${path}${b.type === "folder" ? "/" : ` — ${b.url}`}`;
+}
+
 export function formatResult(command, results, { json = false } = {}) {
   const last = results[results.length - 1]?.result;
   if (json) return JSON.stringify(last, null, 2);
@@ -489,6 +535,12 @@ export function formatResult(command, results, { json = false } = {}) {
       if (!containers.length) return "no containers (none exist, or containers are turned off in this profile)";
       return containers.map((c) => `${c.name}  ${c.cookieStoreId}  ${c.color ?? ""}`.trimEnd()).join("\n");
     }
+    case "bookmarks":
+      return last?.bookmarks?.length ? last.bookmarks.map(formatBookmark).join("\n") : "no bookmarks found";
+    case "bookmark":
+      if (last?.created) return `added ${formatBookmark(last.created)}`;
+      if (last?.removed) return last.removed.map((b) => `removed ${formatBookmark(b)}`).join("\n");
+      return `was ${formatBookmark(last.before)}\nnow ${formatBookmark(last.after)}`;
     case "tab": {
       if (!Array.isArray(last?.closed)) return JSON.stringify(last, null, 2);
       const kept = last.kept?.length ? ` (left ${last.kept.join(", ")} open: you're viewing it)` : "";
@@ -516,21 +568,21 @@ Tabs:    ff tabs                        ff tab close|activate [--tab N] [--no-fo
          ff -s NAME tab close --mine | ff tab close --all-agents [--dry-run]  yours | every agent's
          ff nav <url> [--tab N]         ff reload [--hard] | back | forward
          ff open <url> [--as NAME] [--container C] [--foreground] [--no-front]
-         ff containers                  list containers (by name or id for --container)
-         ff open <url> --group G [--color C]  open straight into a tab group
+         ff containers                  ff open <url> --group G [--color C]
          ff groups                      ff group <name> [TAB_ID...] [--color C] [--collapse|--expand]
          ff ungroup [TAB_ID...]         (no ids: --tab N, --here, -s NAME, or the agent tab)
-Session: ff sessions | ff session rm NAME | ff bind NAME --tab N
-         ff -s NAME <command>           any tab command runs against the session
+Session: ff sessions | ff session rm NAME | ff bind NAME --tab N | ff -s NAME <any tab command>
 Profile: ff profiles | ff profiles name [OLD] NEW | ff --profile P <command>
+Marks:   ff bookmarks [WORDS] [--folder F] [--max N]   ff bookmark rm <id> [--recursive]
+         ff bookmark add <url> [--title T] [--folder F] | mkdir <name> [--folder F]
+         ff bookmark edit <id> [--title T] [--url U] [--folder F] [--index N]   (0 = first)
 Read:    ff text [--max N]              ff screenshot [-o out.png] [--jpeg [--quality N]]
          ff links [--max N]             ff tables [--max N]
          ff find <text> [--css SEL]     ff js <code> | -f <file> | -   (stdin)
 Act:     ff click <query> [--css SEL] | --at X,Y     (also: hover, dblclick, rclick)
          ff type <query> <text> [--clear] | ff type <text> --focused
          ff key <key> [--ctrl --alt --shift --meta]
-         ff scroll --dy N | --dx N | --into <css>
-         ff drag --from X,Y --to X,Y
+         ff scroll --dy N | --dx N | --into <css>    ff drag --from X,Y --to X,Y
          ff select <css> <value> [--by-text]         ff check|uncheck <css>
 
 Other agents share this browser. Take your own tab: \`ff open <url> --as NAME\` (a name
